@@ -1,0 +1,16 @@
+img[data-bonkblock="pending"],
+img[data-bonkblock="covered"] {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+span[data-bonkblock-cover] {
+  all: initial !important;
+  position: absolute !important;
+  left: anchor(left) !important;
+  top: anchor(top) !important;
+  width: anchor-size(width) !important;
+  height: anchor-size(height) !important;
+  overflow: hidden !important;
+  z-index: 2147483646 !important;
+}

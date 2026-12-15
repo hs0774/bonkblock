@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>bonkblock</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script defer src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="mark.svg" width="36" height="36" alt="" />
+      <h1>bonkblock</h1>
+      <small>
+        <svg
+          width="13"
+          height="15"
+          viewBox="0 0 16 18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <rect x="2" y="7" width="12" height="9" rx="2" />
+          <path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v3" />
+        </svg>
+        On device
+      </small>
+    </header>
+    <label class="site">
+      <span
+        ><strong id="status">Filter this site</strong
+        ><span id="host">Checking site…</span></span
+      >
+      <input
+        type="checkbox"
+        role="switch"
+        id="enabled"
+        disabled
+        aria-label="Filter this site"
+      />
+    </label>
+    <main>
+      <fieldset>
+        <legend>What to cover</legend>
+        <div class="options">
+          <label><input type="checkbox" id="explicit" />Explicit</label>
+          <label><input type="checkbox" id="suggestive" />Suggestive</label>
+        </div>
+      </fieldset>
+      <section>
+        <label for="threshold"
+          >Confidence threshold <output for="threshold"></output
+        ></label>
+        <input type="range" min="1" max="99" id="threshold" />
+        <div class="ends"><span>Cover more</span><span>Cover less</span></div>
+      </section>
+      <fieldset>
+        <legend>Replace with</legend>
+        <div class="styles">
+          <label
+            ><input type="radio" name="style" value="spider" />Spider</label
+          >
+          <label><input type="radio" name="style" value="eyes" />Glare</label>
+          <label><input type="radio" name="style" value="grid" />Grid</label>
+        </div>
+      </fieldset>
+      <p class="tip">Click a bonkblock cover to reveal just that image.</p>
+    </main>
+    <footer>
+      <label
+        ><input type="checkbox" id="retry" disabled />Retry third-party images
+        on this site</label
+      >
+      <p>
+        The image host may receive another request with this site’s origin. No
+        cookies or page path are sent.
+      </p>
+      <p id="skipped" role="status"></p>
+    </footer>
+    <p id="error" role="alert"></p>
+  </body>
+</html>
