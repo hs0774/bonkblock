@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "bonkblock",
-  "version": "0.1.0",
+  "version": "0.2.3",
   "description": "Cover explicit or suggestive images with recognizable, click-to-reveal placeholders. Classification stays on your device.",
   "minimum_chrome_version": "148",
   "message_serialization": "structured_clone",
@@ -26,6 +26,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self'"
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https:"
   }
 }

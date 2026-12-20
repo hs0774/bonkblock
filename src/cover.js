@@ -22,7 +22,8 @@ sheet.replaceSync(`
     background: #fffbee; color: #231f2b; padding: .42em .72em;
     border-radius: 999px; font-size: clamp(9px, 8cqw, 12px);
   }
-  button:is(:hover,:focus-visible) small { display: block; }
+  button:is(:hover,:focus-visible,[data-confirm]) small { display: block; }
+  button[data-confirm] small { top: 40%; background: #ffda56; }
   button:focus-visible { outline: 3px solid #ffda56; outline-offset: -4px; }
   @container (width < 94px) {
     span::before { display: none; }
@@ -32,7 +33,7 @@ sheet.replaceSync(`
 `);
 
 let nextId = 0;
-export function cover(image, style, reveal) {
+export function cover(image, style, reveal, reason, confirmReveal) {
   const anchor = "--bonkblock-" + ++nextId;
   const old = image.style.getPropertyValue("anchor-name");
   const priority = image.style.getPropertyPriority("anchor-name");
@@ -48,24 +49,56 @@ export function cover(image, style, reveal) {
   shadow.adoptedStyleSheets = [sheet];
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", "bonkblock — Reveal original image");
+  const kind = image instanceof HTMLVideoElement ? "video" : "image";
+  const label = "bonkblock — Reveal original " + kind;
+  button.setAttribute("aria-label", label);
+  if (reason) button.title = reason;
   const badge = document.createElement("span");
   badge.textContent = "bonkblock";
   const hint = document.createElement("small");
-  hint.textContent = "Click to reveal";
+  hint.textContent = confirmReveal ? "Reveal…" : "Click to reveal";
+  hint.setAttribute("aria-live", "polite");
   button.append(illustration(style), badge, hint);
   shadow.append(button);
 
+  let readyTimer, resetTimer;
+  function reset() {
+    clearTimeout(readyTimer);
+    clearTimeout(resetTimer);
+    delete button.dataset.confirm;
+    button.setAttribute("aria-label", label);
+    hint.textContent = "Reveal…";
+  }
+  button.addEventListener("keydown", (event) => {
+    if (event.repeat && (event.key === "Enter" || event.key === " "))
+      event.preventDefault();
+    if (confirmReveal && event.key === "Escape") reset();
+  });
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (event.isTrusted) reveal();
+    if (!event.isTrusted) return;
+    if (!confirmReveal || button.dataset.confirm === "ready") return reveal();
+    if (button.dataset.confirm) return;
+    button.dataset.confirm = "waiting";
+    hint.textContent = "Pause…";
+    readyTimer = setTimeout(() => {
+      button.dataset.confirm = "ready";
+      hint.textContent = "Reveal now?";
+      button.setAttribute(
+        "aria-label",
+        "bonkblock — Confirm reveal of this " + kind,
+      );
+    }, 1000);
+    resetTimer = setTimeout(reset, 6000);
   });
   image.style.setProperty("anchor-name", anchor, "important");
   image.dataset.bonkblock = "covered";
   (image.closest("picture") ?? image).after(host);
 
   return () => {
+    clearTimeout(readyTimer);
+    clearTimeout(resetTimer);
     host.remove();
     if (image.style.getPropertyValue("anchor-name") === anchor) {
       image.style.setProperty("anchor-name", old, priority);

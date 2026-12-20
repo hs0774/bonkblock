@@ -3,11 +3,14 @@ export const defaults = {
   suggestive: true,
   threshold: 65,
   style: "spider",
+  retryAll: false,
+  enhanced: false,
 };
 
 export const siteKeys = (host) => ({
   disabled: "disabled:" + host,
   retry: "retry:" + host,
+  coverAll: "coverAll:" + host,
 });
 
 export async function settingsFor(host) {
@@ -21,6 +24,7 @@ export async function settingsFor(host) {
     ...values,
     disabled: Boolean(values[keys.disabled]),
     retry: Boolean(values[keys.retry]),
+    coverAll: Boolean(values[keys.coverAll]),
   };
 }
 

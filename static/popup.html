@@ -40,6 +40,10 @@
       />
     </label>
     <main>
+      <label class="strict"
+        ><input type="checkbox" id="coverAll" disabled />Cover all thumbnails on
+        this site</label
+      >
       <fieldset>
         <legend>What to cover</legend>
         <div class="options">
@@ -61,19 +65,32 @@
             ><input type="radio" name="style" value="spider" />Spider</label
           >
           <label><input type="radio" name="style" value="eyes" />Glare</label>
+          <label><input type="radio" name="style" value="gross" />Gross</label>
           <label><input type="radio" name="style" value="grid" />Grid</label>
+          <label
+            ><input type="radio" name="style" value="shuffle" />Shuffle</label
+          >
         </div>
       </fieldset>
-      <p class="tip">Click a bonkblock cover to reveal just that image.</p>
+      <p class="tip">Click a bonkblock cover to reveal just that item.</p>
     </main>
     <footer>
-      <label
-        ><input type="checkbox" id="retry" disabled />Retry third-party images
-        on this site</label
-      >
-      <p>
-        The image host may receive another request with this site’s origin. No
-        cookies or page path are sent.
+      <fieldset>
+        <legend>Retry third-party images</legend>
+        <div class="scopes">
+          <label
+            ><input type="checkbox" id="retry" disabled />On this site</label
+          >
+          <label><input type="checkbox" id="retryAll" />On all sites</label>
+        </div>
+        <label class="enhanced">
+          <input type="checkbox" id="enhanced" aria-describedby="privacy" />
+          Enhanced image detection <span>All sites</span>
+        </label>
+      </fieldset>
+      <p id="privacy">
+        Hosts may see your IP and image URL, even in Incognito.
+        Enhanced replaces standard retries and leaves out the site’s origin. No cookies.
       </p>
       <p id="skipped" role="status"></p>
     </footer>

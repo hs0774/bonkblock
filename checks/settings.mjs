@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaults, matches, siteKeys } from "../src/settings.js";
+import { eligible } from "../src/retry.js";
+
+test("enhanced image access is opt-in and limited to other HTTPS hosts", () => {
+  const page = new URL("https://site.test/");
+  assert.equal(defaults.enhanced, false);
+  assert.equal(
+    eligible(new URL("https://cdn.test/thumb.png?size=120"), page),
+    true,
+  );
+  for (const src of [
+    "http://cdn.test/image",
+    "https://site.test/img",
+    "https://user@cdn.test/img",
+    "https://cdn.test:4444/img",
+    "https://127.0.0.1/",
+    "https://[::1]/",
+    "https://localhost/",
+    "https://intranet/",
+    "https://router.local/",
+    "https://a.localhost/",
+    "https://cdn.test./",
+    "data:image/png;base64,abc",
+  ])
+    assert.equal(eligible(new URL(src), page), false, src);
+});
 
 test("only selected model classes count toward the inclusive threshold", () => {
   const scores = { explicit: 0.4, suggestive: 0.25 };
@@ -24,6 +49,6 @@ test("site exceptions and retry grants use independent, exact hostname keys", ()
         Object.values(siteKeys(host)),
       ),
     ).size,
-    6,
+    9,
   );
 });

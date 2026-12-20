@@ -1,4 +1,4 @@
-// The popup previews and covers share these three small local illustrations.
+// The popup previews and covers share these local illustrations.
 const ink = "#231f2b";
 const paper = "#fffbee";
 
@@ -19,7 +19,15 @@ export function illustration(style) {
     svg.append(shape);
   }
 
-  if (style === "eyes") {
+  if (style === "shuffle") {
+    svg.style.background = "#ffda56";
+    path(
+      "M23 24H35C65 24 63 72 90 72H100M23 72H35Q44 72 53 59M75 36Q81 24 90 24H100M92 12L105 24L92 36M92 60L105 72L92 84",
+      "none",
+      ink,
+      8,
+    );
+  } else if (style === "eyes") {
     svg.style.background = "#55428c";
     path(
       "M6 28L59 43C59 74 4 78 6 28M122 28L69 43C69 74 124 78 122 28",
@@ -30,6 +38,36 @@ export function illustration(style) {
       ink,
     );
     path("M6 26L59 41M122 26L69 41", "none", ink, 5);
+  } else if (style === "gross") {
+    svg.style.background = "#cbe65c";
+    path("M16 76Q21 67 63 67T112 76Q110 85 64 85T16 76", "#9bb636");
+    path(
+      "M32 56Q26 44 44 39Q42 28 57 26Q68 24 60 13Q84 15 82 36Q99 39 95 55C113 61 104 76 91 76H36C15 76 16 58 32 56Z",
+      "#935027",
+      ink,
+      4,
+    );
+    path("M29 63Q62 72 100 61Q99 73 91 73H36Q25 73 29 63", "#66351e");
+    path(
+      "M32 56Q44 60 55 56M95 55Q84 51 68 55M44 39Q58 42 68 38M82 36L79 36",
+      "none",
+      ink,
+      3,
+    );
+    path("M53 34L61 32M41 49L47 47M70 23L73 26", "none", "#d88648", 4);
+    path(
+      "M40 26C46 20 33 18 39 11M90 29C84 22 99 18 93 11",
+      "none",
+      "#748d24",
+      3,
+    );
+    for (const [x, y] of [
+      [18, 37],
+      [108, 29],
+    ]) {
+      path(`M${x} ${y}c-17 -3 -6 -17 0 0c1 -17 16 -9 0 0`, paper, ink, 1.7);
+      path(`M${x - 5} ${y + 1}a5 4 0 1 0 10 0a5 4 0 1 0 -10 0`, ink);
+    }
   } else if (style === "grid") {
     svg.style.background = "#d7dcd3";
     for (let i = 0; i <= 128; i += 16) {

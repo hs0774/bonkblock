@@ -11,6 +11,10 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
     args: [`--disable-extensions-except=${path}`, `--load-extension=${path}`],
   });
   t.after(() => browser.close());
+  let readbackWarnings = 0;
+  browser.on("console", (message) => {
+    if (message.text().includes("willReadFrequently")) readbackWarnings++;
+  });
   browser.setDefaultTimeout(5000);
   const worker =
     browser.serviceWorkers()[0] ||
@@ -57,8 +61,31 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
   await browser.route(/^https?:/, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    requests.push({ url, headers: await request.allHeaders() });
-    if (url.pathname.endsWith(".png")) {
+    requests.push({
+      url,
+      headers: await request.allHeaders(),
+      worker: Boolean(request.serviceWorker()),
+    });
+    if (url.pathname.endsWith(".png") || url.pathname.endsWith(".jpg")) {
+      if (request.serviceWorker()) {
+        if (url.pathname === "/redirect.png")
+          return route.fulfill({
+            status: 302,
+            headers: { location: "https://cdn.test/never.png" },
+          });
+        if (url.pathname === "/invalid.png")
+          return route.fulfill({
+            contentType: "text/plain",
+            body: Buffer.from(png, "base64"),
+          });
+        if (url.pathname === "/large.png")
+          return route.fulfill({
+            contentType: "image/png",
+            body: Buffer.alloc(5 * 1024 * 1024 + 1),
+          });
+        if (url.pathname === "/forbidden.png")
+          return route.fulfill({ status: 403 });
+      }
       await route.fulfill({
         contentType: "image/png",
         body: Buffer.from(png, "base64"),
@@ -66,6 +93,48 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
           "access-control-allow-origin":
             url.pathname === "/denied.png" ? "https://elsewhere.test" : "*",
         },
+      });
+    } else if (url.pathname === "/limits") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html>
+        <img src="https://cdn.test/redirect.png">
+        <img src="https://cdn.test/invalid.png">
+        <img src="https://cdn.test/large.png">
+        <img src="https://cdn.test/forbidden.png">
+        <img src="https://cdn.test:4444/ineligible.png">`,
+      });
+    } else if (url.pathname === "/problems/reorder-list/description/") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html>
+          <div data-track-load="description_content">
+            <img id="example" src="https://assets.leetcode.com/uploads/2021/03/04/reorder1linked-list.jpg">
+            <img id="foreign" src="https://cdn.test/cross.png">
+          </div>
+          <div><img id="comment" src="https://assets.leetcode.com/uploads/comment.png"></div>`,
+      });
+    } else if (url.pathname === "/gallery") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html>
+          <style>
+            .card {width: 256px}
+            a {position:relative; display:block; height:0; padding-bottom:56.25%; overflow:hidden}
+            img {position:absolute; top:100%; width:100%; height:100%; translate:0 -100%; object-fit:cover}
+          </style>
+          <div class="card"><a href="#opened" tabindex="-1" aria-hidden="true">
+          <img id="thumb" width="256" height="144" src="https://cdn.test/denied.png">
+          <span hidden></span><span>1m</span></a></div>
+          <script>document.title = getComputedStyle(document.querySelector('img')).opacity</script>`,
+      });
+    } else if (url.pathname === "/search") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><style>.blur { filter: blur(16px) }</style>
+          <div class="blur"><img id="blurred" src="data:image/png;base64,${png}"></div>
+          <img id="clear" src="/clear.png">
+          <img id="foreign" width="168" height="96" src="https://cdn.test/cross.png">`,
       });
     } else {
       await route.fulfill({
@@ -94,6 +163,10 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
   const threshold = popup.locator("#threshold");
   const enabled = popup.locator("#enabled");
   const retry = popup.locator("#retry");
+  const retryAll = popup.locator("#retryAll");
+  const enhanced = popup.locator("#enhanced");
+  const coverAll = popup.locator("#coverAll");
+  const shown = (id) => target.locator("#" + id + '[data-bonkblock="show"]');
   const cdnRequests = () =>
     requests.filter((r) => r.url.hostname === "cdn.test");
 
@@ -124,12 +197,23 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
       assert.equal(await popup.locator("#host").textContent(), "photos.test");
       assert.equal(await threshold.inputValue(), "65");
       assert.equal(await retry.isChecked(), false);
-      assert.equal(await covers.count(), 0);
+      assert.equal(await retryAll.isChecked(), false);
+      assert.equal(await enhanced.isChecked(), false);
+      assert.equal(await coverAll.isChecked(), false);
+      assert.equal(await covers.count(), 1);
+      await foreign.waitFor();
+      await shown("first").waitFor();
+      await shown("tiny").waitFor();
+      assert.match(
+        await popup.locator("#skipped").textContent(),
+        /1 unreadable image kept covered/,
+      );
+      assert.ok(await popup.evaluate(() => document.body.scrollHeight <= 600));
       assert.equal(requests.length, 5);
       await threshold.press("Home");
       await first.waitFor();
       await small.waitFor();
-      assert.equal(await covers.count(), 2);
+      assert.equal(await covers.count(), 3);
       assert.deepEqual(
         await first.boundingBox(),
         await target.locator("#first").boundingBox(),
@@ -163,7 +247,7 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
         await target
           .getByRole("button", { name: "bonkblock — Reveal original image" })
           .count(),
-        2,
+        3,
       );
       assert.equal(
         await first.getByText("bonkblock", { exact: true }).isVisible(),
@@ -175,9 +259,9 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
       assert.equal(await first.count(), 0);
       assert.equal(await small.count(), 1);
       await popup.locator('[value="grid"]').check();
-      await target.locator('[data-bonkblock-cover="grid"]').waitFor();
+      await target.locator('#small + [data-bonkblock-cover="grid"]').waitFor();
       await popup.locator('[value="eyes"]').check();
-      await target.locator('[data-bonkblock-cover="eyes"]').waitFor();
+      await target.locator('#small + [data-bonkblock-cover="eyes"]').waitFor();
       assert.equal(await first.count(), 0);
       await target
         .locator("#first")
@@ -245,10 +329,13 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
   );
 
   await t.test("only opt-in permits an anonymous CORS retry", async () => {
-    const before = cdnRequests().length;
-    assert.equal(await foreign.count(), 0);
-    await retry.check();
     await foreign.waitFor();
+    const before = cdnRequests().length;
+    await threshold.press("End");
+    await shown("first").waitFor();
+    assert.equal(await foreign.count(), 1);
+    await retry.check();
+    await shown("foreign").waitFor();
     assert.equal(cdnRequests().length, before + 1);
     const { headers } = cdnRequests().at(-1);
     assert.equal(headers.referer, undefined);
@@ -268,16 +355,16 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
     );
     assert.equal(
       await target.locator("#denied").getAttribute("data-bonkblock"),
-      null,
+      "covered",
     );
     await retry.uncheck();
-    await foreign.waitFor({ state: "detached" });
+    await foreign.waitFor();
     const stored = await popup.evaluate(() => chrome.storage.local.get(null));
     assert.deepEqual(stored, {
       explicit: true,
       suggestive: true,
       style: "eyes",
-      threshold: 1,
+      threshold: 99,
     });
     assert.ok(
       requests.every((r) =>
@@ -285,4 +372,476 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
       ),
     );
   });
+
+  await t.test(
+    "optional global retries work across hosts and respect site pause",
+    async () => {
+      await retryAll.check();
+      await shown("foreign").waitFor();
+      assert.equal(await retry.isDisabled(), true);
+      await target.goto("https://other.test/");
+      await shown("foreign").waitFor();
+      assert.equal(cdnRequests().at(-1).headers.origin, "https://other.test");
+      await openPopup();
+      assert.equal(await retryAll.isChecked(), true);
+      await enabled.uncheck();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      const before = cdnRequests().length;
+      await target.reload();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      assert.equal(cdnRequests().length, before + 1);
+      assert.equal(
+        await target
+          .locator("#foreign")
+          .evaluate((i) => getComputedStyle(i).opacity),
+        "1",
+      );
+      await retryAll.uncheck();
+      await enabled.check();
+      await foreign.waitFor();
+    },
+  );
+
+  await t.test(
+    "cross-site gallery uses a first-paint mask and aligned covers on translated thumbnails",
+    async () => {
+      await target.goto("https://gallery.test/gallery");
+      assert.equal(await target.title(), "0");
+      const thumb = target.locator("#thumb");
+      const cover = target.locator("#thumb + [data-bonkblock-cover]");
+      await cover.waitFor();
+      assert.deepEqual(await cover.boundingBox(), await thumb.boundingBox());
+      assert.equal(
+        await thumb.evaluate((i) => getComputedStyle(i).opacity),
+        "0",
+      );
+      await cover.click();
+      await shown("thumb").waitFor();
+      assert.equal(new URL(target.url()).hash, "");
+      const recycled = await thumb.evaluate(async (image) => {
+        image.setAttribute("src", "https://cdn.test/new.png");
+        await new Promise(requestAnimationFrame);
+        return getComputedStyle(image).opacity;
+      });
+      assert.equal(recycled, "0");
+      await cover.waitFor();
+    },
+  );
+
+  await t.test(
+    "the site's unblur action leaves a separate cover on search pages",
+    async () => {
+      for (const host of ["www.google.com", "yandex.com"]) {
+        await target.goto("https://" + host + "/search");
+        const blurred = target.locator("#blurred + [data-bonkblock-cover]");
+        await blurred.waitFor();
+        await shown("clear").waitFor();
+        await foreign.waitFor();
+        await target
+          .locator(".blur")
+          .evaluate((node) => node.classList.remove("blur"));
+        assert.equal(
+          await target
+            .locator("#blurred")
+            .evaluate((i) => getComputedStyle(i).opacity),
+          "0",
+        );
+        await blurred.click();
+        await shown("blurred").waitFor();
+        await target
+          .locator("#clear")
+          .evaluate((node) => node.classList.add("blur"));
+        await target.locator("#clear + [data-bonkblock-cover]").waitFor();
+      }
+    },
+  );
+
+  await t.test(
+    "a real playing hover preview is hidden from insertion through playback",
+    async () => {
+      await target.goto("https://video.test/");
+      await shown("first").waitFor();
+      await target.evaluate(() => {
+        const link = document.querySelector("a");
+        link.addEventListener(
+          "mouseenter",
+          () => {
+            const video = document.createElement("video");
+            video.id = "preview";
+            video.width = 320;
+            video.height = 200;
+            video.autoplay = video.loop = video.muted = true;
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d");
+            video.srcObject = canvas.captureStream(10);
+            link.append(video);
+            video.dataset.initial = getComputedStyle(video).opacity;
+            requestAnimationFrame(() => {
+              video.dataset.first = getComputedStyle(video).opacity;
+              ctx.fillRect(0, 0, 200, 100);
+            });
+          },
+          { once: true },
+        );
+        const normal = document.createElement("video");
+        normal.id = "player";
+        normal.controls = true;
+        document.body.append(normal);
+      });
+      await shown("player").waitFor();
+      await target.locator("a").hover();
+      const video = target.locator("#preview");
+      await target.waitForFunction(() => {
+        const v = document.querySelector("video#preview");
+        return (
+          v instanceof HTMLVideoElement &&
+          !v.paused &&
+          v.readyState >= 2 &&
+          v.dataset.first
+        );
+      });
+      assert.deepEqual(
+        await video.evaluate((v) => [
+          v.dataset.initial,
+          v.dataset.first,
+          getComputedStyle(v).opacity,
+        ]),
+        ["0", "0", "0"],
+      );
+      const overlay = target.locator("#preview + [data-bonkblock-cover]");
+      await overlay.click();
+      await shown("preview").waitFor();
+      assert.equal(new URL(target.url()).hash, "");
+      await video.evaluate((v) => v.setAttribute("poster", "/another.png"));
+      await overlay.waitFor();
+    },
+  );
+
+  await t.test(
+    "cover all ignores model scores and retries, with a separate deliberate reveal",
+    async () => {
+      await target.goto("https://www.google.com/search");
+      await shown("clear").waitFor();
+      await openPopup();
+      await popup.locator('[value="gross"]').check();
+      await coverAll.check();
+      const strict = target.locator('#clear + [data-bonkblock-cover="gross"]');
+      await strict.waitFor();
+      const before = cdnRequests().length;
+      await retryAll.check();
+      await target.reload();
+      await strict.waitFor();
+      await foreign.waitFor();
+      await openPopup();
+      assert.equal(await coverAll.isChecked(), true);
+      assert.equal(await popup.locator('[value="gross"]').isChecked(), true);
+      await strict.dblclick();
+      await strict.getByText("Reveal now?").waitFor();
+      await target.keyboard.press("Escape");
+      await strict.getByText("Reveal…").waitFor();
+      await strict.click();
+      await strict.getByText("Reveal now?").waitFor();
+      await target.keyboard.press("Enter");
+      await shown("clear").waitFor();
+      assert.equal(await foreign.count(), 1);
+      assert.equal(cdnRequests().length, before + 1);
+      await retryAll.uncheck();
+      await target.goto("https://yandex.com/search");
+      await shown("clear").waitFor();
+      await openPopup();
+      assert.equal(await coverAll.isChecked(), false);
+    },
+  );
+
+  await t.test(
+    "shuffle uses every style before repeating and keeps art stable on repaint",
+    async () => {
+      await coverAll.check();
+      await popup.locator('[value="shuffle"]').check();
+      await target.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-bonkblock-cover]").length === 3 &&
+          document.querySelector(
+            '[data-bonkblock-cover]:not([data-bonkblock-cover="gross"])',
+          ),
+      );
+      const art = () =>
+        covers.evaluateAll((items) =>
+          items.map((el) => el.getAttribute("data-bonkblock-cover")),
+        );
+      await target.evaluate(() => {
+        for (let i = 0; i < 5; i++) {
+          const image = new Image(86, 72);
+          document.body.append(image);
+        }
+      });
+      await covers.nth(7).waitFor();
+      const picked = await art();
+      assert.equal(picked.length, 8);
+      assert.ok(
+        picked.every((style) =>
+          ["spider", "eyes", "grid", "gross"].includes(style),
+        ),
+      );
+      assert.equal(new Set(picked.slice(0, 4)).size, 4);
+      assert.equal(new Set(picked.slice(4)).size, 4);
+      assert.notEqual(picked[3], picked[4]);
+      await threshold.press("Home");
+      await openPopup();
+      assert.equal(await popup.locator('[value="shuffle"]').isChecked(), true);
+      assert.deepEqual(await art(), picked);
+    },
+  );
+
+  await t.test(
+    "the site switch overrides Cover all and remains distinct from normal filtering",
+    async () => {
+      await enabled.uncheck();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      assert.equal(await covers.count(), 0);
+      assert.equal(await target.locator("[data-bonkblock]").count(), 0);
+      assert.equal(await coverAll.isDisabled(), true);
+      await target.reload();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      assert.equal(
+        await target
+          .locator("#foreign")
+          .evaluate((img) => getComputedStyle(img).opacity),
+        "1",
+      );
+      await enabled.check();
+      await target.locator("#clear + [data-bonkblock-cover]").waitFor();
+      await threshold.press("End");
+      await coverAll.uncheck();
+      await shown("clear").waitFor();
+      await foreign.waitFor();
+      await enabled.uncheck();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      assert.equal(await covers.count(), 0);
+    },
+  );
+
+  await t.test(
+    "a mixed catalog checks center detail before allowing an image and reuses both scores",
+    async (t) => {
+      // An abstract gradient and a rectangle, chosen for a difference in the
+      // real model's scores. This exercises the decision path, not accuracy.
+      const fixture = await popup.evaluate(async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 168;
+        canvas.height = 300;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#131728";
+        ctx.fillRect(0, 0, 168, 300);
+        const gradient = ctx.createRadialGradient(84, 150, 0, 84, 150, 40);
+        gradient.addColorStop(0, "#ffbbbb");
+        gradient.addColorStop(1, "#331100");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(42, 108, 84, 84);
+        ctx.fillStyle = "#ffbbbb";
+        ctx.fillRect(72, 117, 24, 34);
+        const view = new OffscreenCanvas(224, 224).getContext("2d", {
+          alpha: false,
+          willReadFrequently: true,
+        });
+        const score = async () => {
+          const result = await chrome.runtime.sendMessage({
+            pixels: view.getImageData(0, 0, 224, 224),
+          });
+          return 100 * (result.explicit + result.suggestive);
+        };
+        view.drawImage(canvas, 0, 0, 224, 224);
+        const full = await score();
+        view.drawImage(canvas, 42, 108, 84, 84, 0, 0, 224, 224);
+        const center = await score();
+        await chrome.storage.local.set({
+          threshold: 21,
+          "retry:catalog.test": true,
+        });
+        return { full, center, image: canvas.toDataURL().split(",")[1] };
+      });
+      t.diagnostic(
+        "Abstract fixture, full " +
+          fixture.full.toFixed(1) +
+          "%, center " +
+          fixture.center.toFixed(1) +
+          "%",
+      );
+      assert.ok(fixture.full < 21 && fixture.center > 21);
+      let reads = 0;
+      await target.route("https://cdn.test/detail.png", async (route) => {
+        reads++;
+        await route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from(fixture.image, "base64"),
+          headers: { "access-control-allow-origin": "*" },
+        });
+      });
+      await target.route("https://catalog.test/", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><div class="thread"><a href="#item"><img id="detail" class="thumb" width="84" height="150" src="https://cdn.test/detail.png"></a></div><img id="ordinary" width="150" height="84" src="/one.png">',
+        }),
+      );
+      await target.goto("https://catalog.test/");
+      const detail = target.locator("#detail + [data-bonkblock-cover]");
+      await detail.waitFor();
+      await shown("ordinary").waitFor();
+      assert.equal(reads, 2);
+      await popup.evaluate(() => chrome.storage.local.set({ threshold: 99 }));
+      await shown("detail").waitFor();
+      await popup.evaluate(() => chrome.storage.local.set({ threshold: 21 }));
+      await detail.waitFor();
+      assert.equal(reads, 2);
+    },
+  );
+
+  await t.test(
+    "LeetCode problem diagrams show without clicks or retries and still respect Cover all",
+    async () => {
+      const path = "/problems/reorder-list/description/";
+      const exampleCover = target.locator("#example + [data-bonkblock-cover]");
+      await target.goto("https://leetcode.com" + path);
+      await foreign.waitFor();
+      await target.locator("#comment + [data-bonkblock-cover]").waitFor();
+      await shown("example").waitFor();
+      await target.locator("#example").evaluate((img) => {
+        const next = new Image();
+        next.id = "second";
+        next.src =
+          "https://assets.leetcode.com/uploads/2021/03/09/reorder2-linked-list.jpg";
+        img.after(next);
+      });
+      await shown("second").waitFor();
+      await openPopup();
+      await coverAll.check();
+      await exampleCover.waitFor();
+      await coverAll.uncheck();
+      await shown("example").waitFor();
+      await retry.check();
+      await shown("foreign").waitFor();
+      await shown("second").waitFor();
+      assert.equal(
+        requests.filter((r) => r.url.pathname.endsWith(".jpg")).length,
+        2,
+      );
+      await retry.uncheck();
+      await foreign.waitFor();
+      const pane = target.locator("[data-track-load]");
+      await pane.evaluate((el) =>
+        el.setAttribute("data-track-load", "comment"),
+      );
+      await exampleCover.waitFor();
+      await pane.evaluate((el) =>
+        el.setAttribute("data-track-load", "description_content"),
+      );
+      await shown("example").waitFor();
+      await target.locator("#example").evaluate((img) => {
+        img.setAttribute(
+          "src",
+          "https://assets.leetcode.com.test/uploads/new.png",
+        );
+      });
+      await exampleCover.waitFor();
+      await target.goto("https://leetcode.com.test" + path);
+      await exampleCover.waitFor();
+    },
+  );
+
+  await t.test(
+    "enhanced retries replace standard retries and respect pause and Cover all",
+    async () => {
+      await target.goto("https://gallery.test/gallery");
+      const cover = target.locator("#thumb + [data-bonkblock-cover]");
+      await cover.waitFor();
+      await openPopup();
+      await threshold.press("End");
+      await retryAll.check();
+      await target.bringToFront();
+      await waitForSkip();
+      const before = cdnRequests().length;
+      assert.equal(
+        requests.some((r) => r.worker),
+        false,
+      );
+      await enhanced.check();
+      await shown("thumb").waitFor();
+      assert.equal(cdnRequests().length, before + 1);
+      const attempt = cdnRequests().at(-1);
+      assert.ok(attempt.worker);
+      assert.equal(attempt.headers.cookie, undefined);
+      assert.equal(attempt.headers.referer, undefined);
+      assert.equal(attempt.headers.origin, undefined);
+      await openPopup();
+      assert.equal(await enhanced.isChecked(), true);
+      assert.equal(await retryAll.isDisabled(), true);
+      assert.equal(await retry.isDisabled(), true);
+      assert.equal(await popup.locator("#skipped").textContent(), "");
+      await threshold.press("Home");
+      await cover.waitFor();
+      await threshold.press("End");
+      await shown("thumb").waitFor();
+      assert.equal(cdnRequests().length, before + 1);
+      await coverAll.check();
+      await cover.waitFor();
+      await target.reload();
+      await cover.waitFor();
+      await enabled.uncheck();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      await target.reload();
+      await target.locator("[data-bonkblock-paused]").waitFor();
+      assert.equal(cdnRequests().length, before + 3);
+      await enabled.check();
+      await cover.waitFor();
+      await coverAll.uncheck();
+      await shown("thumb").waitFor();
+      assert.equal(cdnRequests().length, before + 4);
+      await enhanced.uncheck();
+      await cover.waitFor();
+      assert.equal(cdnRequests().length, before + 5);
+      assert.equal(cdnRequests().at(-1).worker, false);
+      assert.equal(await retryAll.isChecked(), true);
+      await retryAll.uncheck();
+      await cover.waitFor();
+    },
+  );
+
+  await t.test(
+    "unavailable or ineligible retries stay covered and never follow redirects",
+    async () => {
+      const start = requests.length;
+      await popup.evaluate(() => chrome.storage.local.set({ enhanced: true }));
+      await target.goto("https://limits.test/limits");
+      await covers.nth(4).waitFor();
+      await openPopup();
+      assert.match(
+        await popup.locator("#skipped").textContent(),
+        /5 unreadable/,
+      );
+      const attempts = requests
+        .slice(start)
+        .filter((r) => r.worker && r.url.pathname !== "/denied.png")
+        .map((r) => r.url.pathname);
+      assert.deepEqual(attempts.sort(), [
+        "/forbidden.png",
+        "/invalid.png",
+        "/large.png",
+        "/redirect.png",
+      ]);
+      const before = requests.length;
+      const result = await popup.evaluate(() =>
+        chrome.runtime.sendMessage({
+          retryImage: 1,
+          src: "https://cdn.test/never.png",
+        }),
+      );
+      assert.equal(result, null);
+      assert.equal(requests.length, before);
+      await covers.first().click();
+      assert.equal(await covers.count(), 4);
+      await enhanced.uncheck();
+      await covers.nth(4).waitFor();
+    },
+  );
+  assert.equal(readbackWarnings, 0, "Unexpected canvas readback warnings");
 });

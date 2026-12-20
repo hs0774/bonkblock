@@ -1,32 +1,37 @@
+import { sample } from "./sample.js";
 import { cover } from "./cover.js";
 import { matches, settingsFor, siteKeys } from "./settings.js";
 
 const host = location.hostname;
+const leetCode =
+  location.origin === "https://leetcode.com" ||
+  location.origin === "https://www.leetcode.com";
+const searchPage =
+  /(^|\.)(?:(?:google|yandex)\.[a-z]+(?:\.[a-z]{2})?|ya\.ru)$/.test(host);
+const siteBlurred = new WeakSet();
 /** @type {Awaited<ReturnType<typeof settingsFor>>} */
 let settings;
 /**
- * @typedef {{near?: boolean, large: boolean, src: string, scores?: {explicit: number, suggestive: number},
- *   pending?: boolean, skipped?: boolean, revealed?: boolean, remove?: () => void}} Entry
+ * @typedef {HTMLImageElement | HTMLVideoElement} Media
+ * @typedef {{near?: boolean, large?: boolean, src: string, scores?: {explicit: number, suggestive: number}[],
+ *   pending?: boolean, skipped?: boolean, revealed?: boolean, diagram?: boolean, shuffled?: string, remove?: () => void}} Entry
  */
-/** @type {Map<HTMLImageElement, Entry>} */
-const images = new Map();
+/** @type {Map<Media, Entry>} */
+const media = new Map();
 /** @type {Set<HTMLImageElement>} */
 const queue = new Set();
-let busy = false;
-
-function sample(image) {
-  const canvas = new OffscreenCanvas(224, 224);
-  const ctx = canvas.getContext("2d", { alpha: false });
-  ctx.drawImage(image, 0, 0, 224, 224);
-  return ctx.getImageData(0, 0, 224, 224);
-}
+// Only a pending, unreadable image can supply a URL to the worker.
+const retries = new Map();
+let retryId = 0;
+let running = 0;
 
 async function pixelsFor(image) {
   try {
     return sample(image);
   } catch (error) {
-    // Only an explicit opt-in on this site allows a second image request.
-    if (error.name !== "SecurityError" || !settings.retry) throw error;
+    if (error.name !== "SecurityError") throw error;
+    if (settings.enhanced) return null;
+    if (!(settings.retry || settings.retryAll)) throw error;
     const url = new URL(image.currentSrc);
     if (url.protocol !== "https:" || url.origin === location.origin)
       throw error;
@@ -52,106 +57,210 @@ async function pixelsFor(image) {
   }
 }
 
-function paint(image, entry) {
+// A search engine's own reveal must not count as a bonkblock reveal.
+function rememberBlur(image) {
+  if (siteBlurred.has(image)) return;
+  let node = image;
+  for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
+    if (/blur\((?!0(?:px)?\))/.test(getComputedStyle(node).filter)) {
+      siteBlurred.add(image);
+      break;
+    }
+  }
+}
+
+const unusedStyles = [];
+let lastStyle;
+function styleFor(entry) {
+  if (settings.style !== "shuffle") return settings.style;
+  if (!entry.shuffled) {
+    if (!unusedStyles.length)
+      unusedStyles.push("spider", "eyes", "gross", "grid");
+    const choices = unusedStyles.filter((style) => style !== lastStyle);
+    lastStyle = choices[Math.floor(Math.random() * choices.length)];
+    unusedStyles.splice(unusedStyles.indexOf(lastStyle), 1);
+    entry.shuffled = lastStyle;
+  }
+  return entry.shuffled;
+}
+
+function paint(item, entry) {
   entry.remove?.();
   entry.remove = undefined;
+  delete item.dataset.bonkblock;
+  if (entry.large === undefined) return;
+  const video = item instanceof HTMLVideoElement;
+  const preview =
+    video &&
+    (!item.controls ||
+      item.autoplay ||
+      item.loop ||
+      item.muted ||
+      item.defaultMuted);
   if (
-    !entry.large ||
-    !entry.scores ||
     entry.revealed ||
-    !matches(entry.scores, settings)
-  )
+    entry.diagram ||
+    (!video && !entry.large) ||
+    (video && !preview)
+  ) {
+    item.dataset.bonkblock = "show";
     return;
-  entry.remove = cover(image, settings.style, () => {
-    entry.revealed = true;
-    paint(image, entry);
-  });
+  }
+
+  let reason = "";
+  if (preview) reason = "Video preview";
+  else if (settings.coverAll) reason = "All thumbnails covered on this site";
+  else if (siteBlurred.has(item)) reason = "Blurred by this site";
+  else if (entry.skipped) reason = "Couldn’t check this image";
+  else if (!entry.scores) return;
+  else if (!entry.scores.some((scores) => matches(scores, settings))) {
+    item.dataset.bonkblock = "show";
+    return;
+  }
+
+  if (!video && !entry.near) return;
+  entry.remove = cover(
+    item,
+    styleFor(entry),
+    () => {
+      entry.revealed = true;
+      paint(item, entry);
+    },
+    reason,
+    settings.coverAll,
+  );
 }
 
 function current(image, entry) {
   return (
     image.isConnected &&
-    images.get(image) === entry &&
+    media.get(image) === entry &&
     image.currentSrc === entry.src
   );
 }
 
 async function scan(image, entry) {
-  const pixels = await pixelsFor(image);
-  if (!current(image, entry)) return;
-  const scores = await chrome.runtime.sendMessage({ pixels });
-  if (!scores) throw new Error("Classifier unavailable");
-  return scores;
+  const views = await pixelsFor(image);
+  if (!views) {
+    const id = ++retryId;
+    retries.set(id, { image, entry });
+    try {
+      const scores = await chrome.runtime.sendMessage({ retryImage: id });
+      if (
+        !Array.isArray(scores) ||
+        !scores.length ||
+        !scores.every(validScores)
+      )
+        throw new Error("Image unavailable");
+      return scores;
+    } finally {
+      retries.delete(id);
+    }
+  }
+  const results = [];
+  for (const pixels of views) {
+    if (!current(image, entry) || !entry.pending) return;
+    const scores = await chrome.runtime.sendMessage({ pixels });
+    if (!validScores(scores)) throw new Error("Classifier unavailable");
+    results.push(scores);
+  }
+  return results;
 }
 
-// Keep at most one sample per page in flight, even on infinite feeds.
-async function drain() {
-  if (busy) return;
-  busy = true;
+function validScores(scores) {
+  return (
+    Number.isFinite(scores?.explicit) && Number.isFinite(scores?.suggestive)
+  );
+}
+
+async function check(image, entry) {
+  entry.pending = true;
+  let timer;
   try {
-    for (const image of queue) {
-      queue.delete(image);
-      const entry = images.get(image);
-      if (!entry) continue;
-      let timer;
-      try {
-        const timeout = new Promise((_, reject) => {
-          timer = setTimeout(reject, 8000);
-        });
-        const scores = await Promise.race([scan(image, entry), timeout]);
-        if (current(image, entry)) entry.scores = scores;
-      } catch {
-        entry.skipped = true;
-      } finally {
-        clearTimeout(timer);
-        entry.pending = false;
-        if (images.get(image) === entry) {
-          delete image.dataset.bonkblock;
-          paint(image, entry);
-        }
-      }
-    }
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(reject, 8000);
+    });
+    const scores = await Promise.race([scan(image, entry), timeout]);
+    if (current(image, entry)) entry.scores = scores;
+  } catch {
+    if (current(image, entry)) entry.skipped = true;
   } finally {
-    busy = false;
+    clearTimeout(timer);
+    entry.pending = false;
+    if (current(image, entry)) paint(image, entry);
   }
 }
 
-function schedule(image) {
-  const entry = images.get(image);
+// Bound work on infinite feeds without letting one slow retry stop the queue.
+function drain() {
+  while (running < 3 && queue.size) {
+    const image = queue.values().next().value;
+    queue.delete(image);
+    const entry = media.get(image);
+    if (!entry || !current(image, entry)) continue;
+    running++;
+    void check(image, entry).finally(() => {
+      running--;
+      drain();
+    });
+  }
+}
+
+function update(item) {
+  const entry = media.get(item);
+  if (!entry) return;
+  // LeetCode serves problem diagrams from a separate origin. The same
+  // asset host can also serve user posts, so require the description pane.
+  if (leetCode && item instanceof HTMLImageElement) {
+    entry.diagram =
+      !settings.coverAll &&
+      location.pathname.startsWith("/problems/") &&
+      item.complete &&
+      item.currentSrc.startsWith("https://assets.leetcode.com/uploads/") &&
+      Boolean(item.closest('[data-track-load="description_content"]'));
+  }
   if (
-    !entry?.large ||
-    entry.near === false ||
+    item instanceof HTMLImageElement &&
+    searchPage &&
+    !settings.coverAll &&
+    entry.large &&
+    entry.near
+  )
+    rememberBlur(item);
+  paint(item, entry);
+  if (
+    !(item instanceof HTMLImageElement) ||
+    !entry.large ||
+    !entry.near ||
     entry.pending ||
     entry.scores ||
-    entry.skipped
-  )
+    entry.skipped ||
+    entry.revealed ||
+    entry.diagram ||
+    settings.coverAll ||
+    siteBlurred.has(item)
+  ) {
+    queue.delete(item);
     return;
-  if (
-    !image.complete ||
-    !image.currentSrc ||
-    image.naturalWidth < 64 ||
-    image.naturalHeight < 48
-  )
-    return;
-  // Resize can run before the first paint, intersection after it. Mask the gap.
-  image.dataset.bonkblock = "pending";
-  if (entry.near === undefined) return;
-  entry.src = image.currentSrc;
-  entry.pending = true;
-  queue.add(image);
-  void drain();
+  }
+  if (!item.complete || !item.currentSrc || !item.naturalWidth) return;
+  entry.src = item.currentSrc;
+  queue.add(item);
+  drain();
 }
 
 const sizes = new ResizeObserver((changes) => {
   for (const { target, contentRect } of changes) {
-    if (!(target instanceof HTMLImageElement)) continue;
-    const entry = images.get(target);
-    const large = contentRect.width >= 64 && contentRect.height >= 48;
+    if (!(
+      target instanceof HTMLImageElement || target instanceof HTMLVideoElement
+    ))
+      continue;
+    const entry = media.get(target);
+    const { width, height } = contentRect;
+    const large = width && height ? width >= 64 && height >= 48 : undefined;
     if (!entry || large === entry.large) continue;
     entry.large = large;
-    if (entry.scores) paint(target, entry);
-    else if (large) schedule(target);
-    else delete target.dataset.bonkblock;
+    update(target);
   }
 });
 
@@ -159,68 +268,98 @@ const view = new IntersectionObserver(
   (changes) => {
     for (const { target, isIntersecting } of changes) {
       if (!(target instanceof HTMLImageElement)) continue;
-      const entry = images.get(target);
+      const entry = media.get(target);
       if (!entry) continue;
       entry.near = isIntersecting;
-      if (!entry.near) {
-        if (queue.delete(target)) entry.pending = false;
-        if (!entry.pending && !entry.remove) delete target.dataset.bonkblock;
-      }
-      if (entry.near) schedule(target);
+      if (!isIntersecting) queue.delete(target);
+      else update(target);
     }
   },
   { rootMargin: "240px" },
 );
 
-function forget(image) {
-  view.unobserve(image);
-  sizes.unobserve(image);
-  queue.delete(image);
-  const entry = images.get(image);
-  entry?.remove?.();
-  if (entry) delete image.dataset.bonkblock;
-  images.delete(image);
+function forget(item) {
+  view.unobserve(item);
+  sizes.unobserve(item);
+  queue.delete(item);
+  media.get(item)?.remove?.();
+  delete item.dataset.bonkblock;
+  media.delete(item);
 }
 
-function watch(image) {
-  const previous = images.get(image);
-  forget(image);
-  if (!image.isConnected) return;
-  images.set(image, {
-    near: previous?.near,
-    large: previous?.large ?? false,
-    src: "",
-  });
-  sizes.observe(image);
-  view.observe(image);
-  schedule(image);
+function watch(item) {
+  forget(item);
+  if (!item.isConnected) return;
+  media.set(item, { src: item.currentSrc });
+  sizes.observe(item);
+  if (item instanceof HTMLImageElement) view.observe(item);
 }
 
 function onLoad(event) {
   const image = event.target;
-  if (
-    image instanceof HTMLImageElement &&
-    images.get(image)?.src !== image.currentSrc
-  )
-    watch(image);
+  if (!(image instanceof HTMLImageElement)) return;
+  const entry = media.get(image);
+  if (!entry || entry.src !== image.currentSrc) watch(image);
+  else update(image);
+}
+
+function onVideoChange(event) {
+  if (event.target instanceof HTMLVideoElement) update(event.target);
 }
 
 function visit(node, callback) {
   if (!(node instanceof Element)) return;
-  if (node instanceof HTMLImageElement) callback(node);
-  else node.querySelectorAll("img").forEach(callback);
+  if (node.matches("img,video")) callback(node);
+  else node.querySelectorAll("img,video").forEach(callback);
 }
 
 const changes = new MutationObserver((records) => {
   for (const record of records) {
-    if (
-      record.type === "attributes" &&
-      record.target instanceof HTMLImageElement
-    ) {
-      watch(record.target);
+    const node = record.target;
+    if (record.type === "childList") {
+      record.removedNodes.forEach((child) => visit(child, forget));
+      record.addedNodes.forEach((child) => visit(child, watch));
     }
-    record.removedNodes.forEach((node) => visit(node, forget));
-    record.addedNodes.forEach((node) => visit(node, watch));
+    if (!(node instanceof Element)) continue;
+    if (record.attributeName === "data-track-load") {
+      visit(node, watch);
+    } else if (
+      record.attributeName === "style" ||
+      record.attributeName === "class"
+    ) {
+      // Only search pages observe these attributes. Ignore our own anchor writes.
+      for (const image of node instanceof HTMLImageElement
+        ? [node]
+        : node.querySelectorAll("img")) {
+        const entry = media.get(image);
+        if (!entry?.large || !entry.near || siteBlurred.has(image)) continue;
+        rememberBlur(image);
+        if (siteBlurred.has(image)) update(image);
+      }
+    } else if (
+      node instanceof HTMLImageElement &&
+      record.type === "attributes"
+    ) {
+      watch(node);
+    } else if (
+      node instanceof HTMLVideoElement &&
+      record.type === "attributes"
+    ) {
+      if (record.attributeName === "poster" || record.attributeName === "src")
+        watch(node);
+      else update(node);
+    } else if (
+      node instanceof HTMLSourceElement ||
+      node.matches("picture,video")
+    ) {
+      const parent =
+        node instanceof HTMLSourceElement ? node.parentElement : node;
+      const item =
+        parent instanceof HTMLVideoElement
+          ? parent
+          : parent?.querySelector("img");
+      if (item) watch(item);
+    }
   }
 });
 
@@ -228,31 +367,74 @@ async function configure() {
   const previous = settings;
   settings = await settingsFor(host);
   const active =
-    !settings.disabled && (settings.explicit || settings.suggestive);
-  if (!active || settings.retry !== previous?.retry) {
+    !settings.disabled &&
+    (settings.coverAll || settings.explicit || settings.suggestive);
+  document.documentElement.toggleAttribute("data-bonkblock-paused", !active);
+  if (
+    !active ||
+    settings.coverAll !== previous?.coverAll ||
+    settings.enhanced !== previous?.enhanced ||
+    (!settings.enhanced &&
+      (settings.retry || settings.retryAll) !==
+        (previous?.retry || previous?.retryAll))
+  ) {
     changes.disconnect();
     document.removeEventListener("load", onLoad, true);
-    images.forEach((_, image) => forget(image));
+    document.removeEventListener("volumechange", onVideoChange, true);
+    media.forEach((_, item) => forget(item));
     if (!active) return;
   }
-  if (images.size) {
-    images.forEach((entry, image) => paint(image, entry));
+  if (media.size) {
+    media.forEach((entry, item) => paint(item, entry));
     return;
   }
   changes.observe(document, {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["src", "srcset", "sizes"],
+    attributeFilter: [
+      "src",
+      "srcset",
+      "sizes",
+      "media",
+      "poster",
+      "muted",
+      "loop",
+      "autoplay",
+      "controls",
+      ...(leetCode ? ["data-track-load"] : []),
+      ...(searchPage && !settings.coverAll ? ["class", "style"] : []),
+    ],
   });
   document.addEventListener("load", onLoad, true);
-  for (const image of document.images) watch(image);
+  document.addEventListener("volumechange", onVideoChange, true);
+  visit(document.documentElement, watch);
 }
 
-chrome.runtime.onMessage.addListener((message, _, respond) => {
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id === chrome.runtime.id && retries.has(message?.imageSource)) {
+    const { image, entry } = retries.get(message.imageSource);
+    retries.delete(message.imageSource);
+    if (
+      settings.enhanced &&
+      entry.pending &&
+      entry.near &&
+      !entry.revealed &&
+      current(image, entry) &&
+      image.complete &&
+      image.naturalWidth
+    ) {
+      respond({
+        src: image.currentSrc,
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+      });
+    } else respond(null);
+    return;
+  }
   if (message === "site") {
-    const skipped = [...images.values()].filter(
-      (entry) => entry.skipped,
+    const skipped = [...media.values()].filter(
+      (entry) => entry.skipped && entry.remove,
     ).length;
     respond({ host, skipped });
   }
@@ -265,4 +447,12 @@ chrome.storage.local.onChanged.addListener((updates) => {
   )
     void configure();
 });
-void configure();
+if (document.documentElement) void configure();
+else {
+  const root = new MutationObserver(() => {
+    if (!document.documentElement) return;
+    root.disconnect();
+    void configure();
+  });
+  root.observe(document, { childList: true });
+}

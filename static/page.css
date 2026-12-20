@@ -1,12 +1,15 @@
-img[data-bonkblock="pending"],
-img[data-bonkblock="covered"] {
+/* Loaded at document_start, before settings, the model or a hover handler. */
+:root:not([data-bonkblock-paused])
+  :is(img, video):not([data-bonkblock="show"]) {
   opacity: 0 !important;
+  visibility: hidden !important;
   transition: none !important;
 }
 
 span[data-bonkblock-cover] {
   all: initial !important;
   position: absolute !important;
+  position-visibility: always !important;
   left: anchor(left) !important;
   top: anchor(top) !important;
   width: anchor-size(width) !important;
