@@ -28,9 +28,13 @@ export async function settingsFor(host) {
   };
 }
 
-export function matches(scores, settings) {
+export function scorePercent(scores, settings) {
   const score =
     (settings.explicit ? scores.explicit : 0) +
     (settings.suggestive ? scores.suggestive : 0);
-  return score * 100 >= settings.threshold;
+  return score * 100;
+}
+
+export function matches(scores, settings) {
+  return scorePercent(scores, settings) >= settings.threshold;
 }

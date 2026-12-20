@@ -149,8 +149,19 @@ input[type="checkbox"]:not(#enabled) {
   height: 16px;
   flex-shrink: 0;
 }
-output {
+.threshold-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.threshold-row a {
   margin-left: auto;
+  color: #534184;
+  font-size: 12px;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+output {
   padding: 2px 7px;
   border-radius: 6px;
   background: var(--gold);

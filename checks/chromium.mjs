@@ -843,5 +843,82 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
       await covers.nth(4).waitFor();
     },
   );
+  await t.test(
+    "threshold preview uses local scores, drops files, and never writes settings",
+    async () => {
+      const before = await popup.evaluate(() => chrome.storage.local.get(null));
+      const start = requests.length;
+      const opening = browser.waitForEvent("page");
+      await popup.getByRole("link", { name: /Test images/ }).click();
+      const tester = await opening;
+      await tester.locator("tbody tr").first().waitFor();
+      const preset = async (n) =>
+        tester.getByRole("button", { name: n + "%", exact: true }).click();
+      const statuses = () =>
+        tester.locator("tbody td:last-child").allTextContents();
+      assert.equal(
+        await tester.locator("#threshold").inputValue(),
+        String(before.threshold),
+      );
+      await preset(1);
+      assert.deepEqual(await statuses(), ["Covered", "Covered", "Covered"]);
+      await preset(10);
+      assert.deepEqual(await statuses(), ["Shown", "Covered", "Covered"]);
+      await preset(14);
+      assert.deepEqual(await statuses(), ["Shown", "Shown", "Covered"]);
+      assert.deepEqual(
+        await tester.locator("tbody td:nth-child(4)").allTextContents(),
+        ["3%", "14%", "45%"],
+      );
+      await preset(45);
+      assert.deepEqual(await statuses(), ["Shown", "Shown", "Shown"]);
+      await tester.locator("#files").setInputFiles([
+        {
+          name: "fixture.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(png, "base64"),
+        },
+        {
+          name: "corrupt.jpg",
+          mimeType: "image/jpeg",
+          buffer: Buffer.from("invalid"),
+        },
+      ]);
+      await tester.getByText("Couldn’t check this file").waitFor();
+      await preset(1);
+      assert.deepEqual(await statuses(), [
+        "Covered",
+        "Couldn’t check this file",
+      ]);
+      await preset(65);
+      assert.equal((await statuses())[0], "Shown");
+      await tester.locator("#drop").evaluate((el, png) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(
+          new File(
+            [Uint8Array.from(atob(png), (c) => c.charCodeAt(0))],
+            "drop.png",
+            { type: "image/png" },
+          ),
+        );
+        el.dispatchEvent(
+          new DragEvent("drop", { bubbles: true, dataTransfer }),
+        );
+      }, png);
+      await tester.getByText("drop.png").waitFor();
+      await tester.getByText("Shown", { exact: true }).waitFor();
+      await tester.locator("#clear").click();
+      await preset(1);
+      await tester.locator("#explicit").uncheck();
+      assert.deepEqual(await statuses(), ["Shown", "Shown", "Shown"]);
+      assert.equal(await tester.locator("tbody img").count(), 0);
+      assert.deepEqual(
+        await popup.evaluate(() => chrome.storage.local.get(null)),
+        before,
+      );
+      assert.equal(requests.length, start);
+      await tester.close();
+    },
+  );
   assert.equal(readbackWarnings, 0, "Unexpected canvas readback warnings");
 });

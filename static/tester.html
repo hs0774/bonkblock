@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'"
+    />
+    <title>Test images · bonkblock</title>
+    <link rel="stylesheet" href="tester.css" />
+    <script defer src="tester.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="mark.svg" alt="" width="32" height="32" />
+      <strong>bonkblock</strong><span>Local preview</span>
+    </header>
+    <main>
+      <h1>What would get covered?</h1>
+      <p>
+        Try a threshold without changing your browser settings. A lower number
+        covers more images.
+      </p>
+      <section aria-label="Preview controls">
+        <div class="top">
+          <label for="threshold">Score threshold</label>
+          <output for="threshold" id="percent"></output>
+        </div>
+        <input id="threshold" type="range" min="1" max="99" />
+        <div class="actions">
+          <div id="presets" aria-label="Try a threshold">
+            <button>1%</button><button>10%</button><button>14%</button>
+            <button>21%</button><button>45%</button><button>65%</button
+            ><button>99%</button>
+          </div>
+          <div class="categories">
+            <label><input id="explicit" type="checkbox" /> Explicit</label>
+            <label><input id="suggestive" type="checkbox" /> Suggestive</label>
+          </div>
+        </div>
+        <p id="rule"></p>
+      </section>
+      <div class="results">
+        <h2 id="heading">Tutorial examples</h2>
+        <span id="summary" role="status"></span>
+      </div>
+      <div class="table">
+        <table aria-labelledby="heading">
+          <thead>
+            <tr>
+              <th>Image</th>
+              <th>Full image</th>
+              <th>Center</th>
+              <th>Visible from</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="caption"></p>
+      <div class="drop" id="drop">
+        <div>
+          <h2>Try your own images</h2>
+          <p>
+            Drop files here or choose several at once. Only names and scores
+            appear. No uploads or saved results.
+          </p>
+        </div>
+        <input
+          id="files"
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp"
+          hidden
+        />
+        <button id="choose">Choose images</button>
+      </div>
+      <button id="clear" hidden>Clear files and restore examples</button>
+      <p class="note">
+        The higher score wins. “Visible from” is the first whole percentage
+        above it. Scores are rounded for display. Site rules, video previews and
+        unreadable web images can still cause covers.
+      </p>
+    </main>
+  </body>
+</html>

@@ -52,9 +52,11 @@
         </div>
       </fieldset>
       <section>
-        <label for="threshold"
-          >Confidence threshold <output for="threshold"></output
-        ></label>
+        <div class="threshold-row">
+          <label for="threshold">Score threshold</label>
+          <a href="tester.html" target="_blank" rel="noopener">Test images ↗</a>
+          <output for="threshold"></output>
+        </div>
         <input type="range" min="1" max="99" id="threshold" />
         <div class="ends"><span>Cover more</span><span>Cover less</span></div>
       </section>

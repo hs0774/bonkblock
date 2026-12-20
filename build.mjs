@@ -3,7 +3,7 @@ import { copyFile, cp, readFile, writeFile } from "node:fs/promises";
 
 await cp("static", "dist", { recursive: true });
 await build({
-  entryPoints: ["src/worker.js", "src/content.js", "src/popup.js"],
+  entryPoints: ["src/worker.js", "src/content.js", "src/popup.js", "src/tester.js"],
   outdir: "dist",
   target: "chrome148",
   bundle: true,

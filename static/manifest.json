@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "bonkblock",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Cover explicit or suggestive images with recognizable, click-to-reveal placeholders. Classification stays on your device.",
   "minimum_chrome_version": "148",
   "message_serialization": "structured_clone",
