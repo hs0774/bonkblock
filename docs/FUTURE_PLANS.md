@@ -6,7 +6,19 @@ BonkBlock starts as an image blocker, but its AI feature is Stage 1 of a broader
 
 In real use, I saw the preview before BonkBlock hid it. That defeated the purpose even though the model made the right call. I fixed the flash. The lesson: test whether the user ever sees the image, not just whether the extension eventually blocks it.
 
+## Later · Optional local replacement packs
+
+When revisiting [replacement variety](ROADMAP.md#later--more-variety-in-replacement-art),
+explore loading user-provided packs, including gore or trypophobia patterns,
+for people who want a stronger deterrent or have grown used to the bundled
+artwork. Keep the bundled styles non-graphic. Let people opt in to each
+pack, choose whether to include it in Shuffle and remove it locally.
+
 ## Later · Fewer interruptions on ordinary pages
+
+When filtering work resumes, check both unwanted images that slip through
+and harmless images that still get covered. Separate model errors from failed
+reads and video rules before changing thresholds.
 
 The [paired benchmark](TESTING.md#paired-benchmark) favors testing one
 stronger local model first. Revisit a second opinion for crop-only matches
