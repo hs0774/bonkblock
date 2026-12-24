@@ -178,6 +178,9 @@ output {
   font-size: 12px;
   justify-content: space-between;
 }
+.styles {
+  gap: 6px;
+}
 .styles label {
   font-size: 12px;
   padding: 0 0 6px;

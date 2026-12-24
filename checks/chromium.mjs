@@ -240,6 +240,28 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
   );
 
   await t.test(
+    "Bonk uses the same local artwork in the picker and covers and survives reload",
+    async () => {
+      const before = requests.length;
+      const bonk = popup.getByRole("radio", { name: "Bonk", exact: true });
+      await bonk.check();
+      await target.locator('picture + [data-bonkblock-cover="bonk"]').waitFor();
+      const preview = popup.locator('[value="bonk"] + svg');
+      const art = first.locator("svg");
+      assert.ok((await art.locator("path").count()) > 0);
+      assert.equal(
+        await art.evaluate((svg) => svg.innerHTML),
+        await preview.evaluate((svg) => svg.innerHTML),
+      );
+      assert.equal(await small.getAttribute("data-bonkblock-cover"), "bonk");
+      assert.equal(await foreign.getAttribute("data-bonkblock-cover"), "bonk");
+      await openPopup();
+      assert.equal(await bonk.isChecked(), true);
+      assert.equal(requests.length, before);
+    },
+  );
+
+  await t.test(
     "branded covers, keyboard and mouse reveal without following links",
     async () => {
       await first.hover();
@@ -570,22 +592,18 @@ test("unpacked bonkblock", { timeout: 60000 }, async (t) => {
           items.map((el) => el.getAttribute("data-bonkblock-cover")),
         );
       await target.evaluate(() => {
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           const image = new Image(86, 72);
           document.body.append(image);
         }
       });
-      await covers.nth(7).waitFor();
+      await covers.nth(9).waitFor();
       const picked = await art();
-      assert.equal(picked.length, 8);
-      assert.ok(
-        picked.every((style) =>
-          ["spider", "eyes", "grid", "gross"].includes(style),
-        ),
-      );
-      assert.equal(new Set(picked.slice(0, 4)).size, 4);
-      assert.equal(new Set(picked.slice(4)).size, 4);
-      assert.notEqual(picked[3], picked[4]);
+      const styles = new Set(["spider", "eyes", "grid", "gross", "bonk"]);
+      assert.equal(picked.length, 10);
+      assert.deepEqual(new Set(picked.slice(0, 5)), styles);
+      assert.deepEqual(new Set(picked.slice(5)), styles);
+      assert.notEqual(picked[4], picked[5]);
       await threshold.press("Home");
       await openPopup();
       assert.equal(await popup.locator('[value="shuffle"]').isChecked(), true);

@@ -10,6 +10,10 @@ sheet.replaceSync(`
     font: 800 12px/1.1 system-ui, sans-serif;
   }
   svg { width: 100%; height: 100%; }
+  :host([data-bonkblock-cover="bonk"]) svg {
+    box-sizing: border-box;
+    padding-bottom: min(46cqh, 36px);
+  }
   span {
     position: absolute; bottom: min(8%, 12px);
     padding: .38em .65em; background: #231f2b; border-radius: 999px;

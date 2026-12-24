@@ -6,7 +6,7 @@ runs on your device.
 
 ## Project notes
 
-- [Testing 0.2.4](docs/TESTING.md) — try the score preview, compare four models and review retries on eight public sites.
+- [Testing 0.2.5](docs/TESTING.md) — try the Bonk cover, preview scores and compare four models.
 - [Current state](docs/CURRENT_STATE.md) — what changed, what passed and what still needs review.
 - [Roadmap](docs/ROADMAP.md) — the next decisions about filtering, preferences and replacement art.
 - [Future plans](docs/FUTURE_PLANS.md) — the longer-term vision for user control, page customization and optional counterpoints.
@@ -29,7 +29,7 @@ This creates `dist/`. See [Build and verify](#build-and-verify) for tests.
 
 To update an unpacked copy, replace the files in the folder Chrome uses,
 click **Reload** on the bonkblock card at `chrome://extensions`, then refresh
-your open pages. Check that the card shows version 0.2.4.
+your open pages. Check that the card shows version 0.2.5.
 
 ## Preview a threshold
 
@@ -53,8 +53,9 @@ unreadable web images and video covers are separate from this preview.
    thumbnails on that exact hostname, including non-search pages. It skips
    classification and retries, regardless of categories or the site’s own blur
    setting. The top switch still pauses bonkblock for the whole hostname.
-3. Pick **Spider**, **Glare**, **Gross** (a cartoon pile with flies), or
-   **Grid**. **Shuffle** uses each style once per round, avoids repeating the
+3. Pick **Spider**, **Glare**, **Gross** (a cartoon pile with flies),
+   **Grid** or **Bonk** (the Shiba and mallet logo).
+   **Shuffle** uses each style once per round, avoids repeating the
    last style across rounds and keeps the art stable during a scan. Scroll for
    more results and look for the **bonkblock** badge.
 4. To view one item, click its cover, wait one second, then click **Reveal now?**

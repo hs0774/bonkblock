@@ -10,7 +10,7 @@ someone wants to see most posts.
 
 [Current build and evidence](CURRENT_STATE.md) · [Personal test checklist](TESTING.md)
 
-## Now · Review filtering and optional retries in 0.2.4
+## Now · Review filtering and optional retries in 0.2.5
 
 - [x] Compare four local classifiers on the same thumbnails and add a
   [threshold preview](TESTING.md#local-model-comparison).

@@ -75,7 +75,7 @@ function styleFor(entry) {
   if (settings.style !== "shuffle") return settings.style;
   if (!entry.shuffled) {
     if (!unusedStyles.length)
-      unusedStyles.push("spider", "eyes", "gross", "grid");
+      unusedStyles.push("spider", "eyes", "gross", "grid", "bonk");
     const choices = unusedStyles.filter((style) => style !== lastStyle);
     lastStyle = choices[Math.floor(Math.random() * choices.length)];
     unusedStyles.splice(unusedStyles.indexOf(lastStyle), 1);

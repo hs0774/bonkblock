@@ -1,8 +1,23 @@
+import mark from "../static/mark.svg";
+
 // The popup previews and covers share these local illustrations.
 const ink = "#231f2b";
 const paper = "#fffbee";
+/** @type {SVGSVGElement | undefined} */
+let bonk;
 
 export function illustration(style) {
+  if (style === "bonk") {
+    // Parse only the bundled logo. Cloning keeps each cover self-contained.
+    bonk ??= new DOMParser()
+      .parseFromString(mark, "image/svg+xml")
+      .querySelector("svg");
+    const dog = document.importNode(bonk, true);
+    dog.setAttribute("aria-hidden", "true");
+    dog.style.background = "#ffda3b";
+    return dog;
+  }
+
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 128 96");

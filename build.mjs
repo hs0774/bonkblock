@@ -7,6 +7,7 @@ await build({
   outdir: "dist",
   target: "chrome148",
   bundle: true,
+  loader: { ".svg": "text" },
   minify: true,
   banner: { js: "/* eslint-disable -- generated bundle */" },
   legalComments: "external",

@@ -1,6 +1,6 @@
 # bonkblock · Current state
 
-**0.2.4 adds a local score preview.** See the
+**0.2.5 adds the Bonk replacement.** See the
 [model comparison, eight-site retry test and checklist](TESTING.md).
 The [roadmap](ROADMAP.md) covers the decisions that depend on that review.
 
@@ -11,13 +11,18 @@ The [roadmap](ROADMAP.md) covers the decisions that depend on that review.
 | 0.2.2 | Confirmed on LeetCode 143 at 1% and 99% | Show LeetCode problem diagrams automatically |
 | 0.2.3 | Tested in isolated Chromium, personal review pending | Optional background retry for unreadable images |
 | 0.2.4 | Tested in isolated Chromium, personal review pending | Test images and thresholds without changing live settings |
+| 0.2.5 | Tested in isolated Chromium, personal review pending | Choose the Shiba and mallet logo or see it in Shuffle |
 | Preferences demo | Standalone prototype, personal review pending | Try a sentence, correct it and preview three rules |
 
-The repository contains the source for 0.2.4. [Build it locally](../README.md#build-and-verify)
+The repository contains the source for 0.2.5. [Build it locally](../README.md#build-and-verify)
 to generate the unpacked extension. The preferences prototype and packaged
 ZIP are separate. There is no Chrome Web Store release.
 
 ## What changed after 0.2.0
+
+In 0.2.5 **Bonk** reuses the bundled logo in the popup and on covers.
+Shuffle cycles through five styles. Spider remains the default and
+existing style selections stay in place. Detection and retries are unchanged.
 
 In 0.2.4 the popup opens **Test images**. Three recorded examples explain
 the threshold. Selected files use the same sampling code, worker and score
@@ -88,7 +93,7 @@ These examples helped choose the crop. A separate set of ordinary and
 sensitive images is still needed to estimate how often it gets things wrong.
 The private examples stayed out of the repository and ZIP.
 
-- All 22 automated checks passed along with type checking, lint and ZIP
+- All 23 automated checks passed along with type checking, lint and ZIP
   verification. The [browser tests](../checks/chromium.mjs) use synthetic
   images and intercepted requests. They cover cropping, retries, scrolling,
   source changes, video previews, reveal, LeetCode diagrams and settings.

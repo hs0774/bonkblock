@@ -1,4 +1,4 @@
-# bonkblock · Testing 0.2.4
+# bonkblock · Testing 0.2.5
 
 [What changed](CURRENT_STATE.md) · [What the results will inform](ROADMAP.md)
 
@@ -215,10 +215,10 @@ in about 0.68–0.69 s with Enhanced and 0.12–0.15 s with standard, which
 left five unchecked. These are rough times after enabling filtering,
 including inference and polling. Site content and network conditions vary.
 
-## 1. Load 0.2.4
+## 1. Load 0.2.5
 
 - [ ] Open `chrome://extensions`. Click **Reload** on bonkblock and confirm
-  the card says **0.2.4**. **Enhanced image detection** starts off on a fresh install.
+  the card says **0.2.5**. **Enhanced image detection** starts off on a fresh install.
 - [ ] Open **Test images** next to **Score threshold**. With both categories
   selected, try 1%, 10%, 14% and 45%. Expect 3, 2, 1 and 0 example covers.
   Try a few local files and **Clear files and restore examples**. Close the
@@ -226,6 +226,10 @@ including inference and polling. Site content and network conditions vary.
 - [ ] Refresh existing test tabs, including Incognito tabs if you use them.
 - [ ] Note your settings so you can restore them. The slider and categories
   apply across sites.
+- [ ] On a harmless image search, enable **Cover all**, then pick **Bonk**
+  under **Replace with**. Check that the dog, mallet and badge appear on
+  both wide and tall images. Reopen the popup to confirm it remembers Bonk.
+  Try **Shuffle** for all five styles, then restore your previous choices.
 - [ ] Open [LeetCode 143](https://leetcode.com/problems/reorder-list/description/)
   in a fresh tab with filtering on and **Cover all** off. Both examples should
   appear without clicking. No retry setting is needed.

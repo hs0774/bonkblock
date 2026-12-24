@@ -10,5 +10,5 @@
     "moduleResolution": "bundler",
     "types": ["chrome", "node"]
   },
-  "include": ["src/*.js", "build.mjs", "checks/*.mjs"]
+  "include": ["src/*.js", "src/*.d.ts", "build.mjs", "checks/*.mjs"]
 }
